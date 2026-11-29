@@ -32,3 +32,22 @@ stopwatch() {
         sleep 0.1
     done
 }
+
+
+to80() {
+  if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+    printf 'Usage: to80 <file>\n' >&2
+    return 1
+  fi
+
+  local tmp result
+  tmp=$(mktemp) || return 1
+  if fold -s -w 80 < "$1" > "$tmp"; then
+    cat "$tmp" > "$1"
+    result=$?
+  else
+    result=$?
+  fi
+  rm -f "$tmp"
+  return "$result"
+}
