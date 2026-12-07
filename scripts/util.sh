@@ -51,3 +51,11 @@ to80() {
   rm -f "$tmp"
   return "$result"
 }
+
+ollama_tunnel() (
+    trap 'ssh -nT -o ClearAllForwardings=yes callisto-ollama ollama-stop' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    ssh -T callisto-ollama 'ollama-start && exec sleep infinity'
+)
