@@ -52,10 +52,35 @@ to80() {
   return "$result"
 }
 
-ollama_tunnel() (
-    trap 'ssh -nT -o ClearAllForwardings=yes callisto-ollama ollama-stop' EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
+ollama_tunnel() {
+    local host=callisto-ollama
+    local sock="$HOME/.ssh/cm-ollama-%C"
 
-    ssh -T callisto-ollama 'ollama-start && exec sleep infinity'
-)
+    # Authenticate in the foreground so the password prompt can read the
+    # terminal; -f backgrounds the master (which holds the LocalForward)
+    # only after login succeeds.
+    ssh -fNM -S "$sock" "$host" || return
+
+    # Background jobs can't read the tty, so everything here reuses the
+    # already-authenticated master connection instead of prompting again.
+    (
+        # BatchMode: if the master is already gone, fail instead of trying
+        # to prompt for a password from the background (which hangs).
+        trap "ssh -nT -S '$sock' -o ClearAllForwardings=yes -o BatchMode=yes $host ollama-stop 2>/dev/null; ssh -S '$sock' -O exit $host 2>/dev/null" EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+
+        ssh -nT -S "$sock" -o ClearAllForwardings=yes "$host" 'ollama-start && exec sleep infinity'
+    ) &
+    printf 'Started Ollama tunnel background job (PID %s). Stop with ollama_tunnel_stop.\n' "$!"
+}
+
+ollama_tunnel_stop() {
+    local host=callisto-ollama
+    local sock="$HOME/.ssh/cm-ollama-%C"
+
+    # Stop ollama while the master connection still exists, then close the
+    # master; that ends the background session and lets its job exit.
+    ssh -nT -S "$sock" -o ClearAllForwardings=yes -o BatchMode=yes "$host" ollama-stop
+    ssh -S "$sock" -O exit "$host"
+}
