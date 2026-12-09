@@ -1,15 +1,16 @@
 lq() {
-  if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ -z "$1" ]; }; then
-    printf 'Usage: lq [tex-base-name]\n' >&2
+  if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && { [ -z "$1" ] || [ "${1%.tex}" = "$1" ]; }; }; then
+    printf 'Usage: lq [file.tex]\n' >&2
     return 1
   fi
 
-  local base="${1-main}"
-  pdflatex -synctex=1 "${base}.tex"
+  local file="${1-main.tex}"
+  local base="${file%.tex}"
+  pdflatex -synctex=1 "$file"
   bibtex "$base"
-  pdflatex -synctex=1 "${base}.tex"
-  pdflatex -synctex=1 "${base}.tex"
-  pdflatex -synctex=1 "${base}.tex"
+  pdflatex -synctex=1 "$file"
+  pdflatex -synctex=1 "$file"
+  pdflatex -synctex=1 "$file"
 }
 
 removeQuotes(){
