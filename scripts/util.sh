@@ -1,3 +1,17 @@
+lq() {
+  if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ -z "$1" ]; }; then
+    printf 'Usage: lq [tex-base-name]\n' >&2
+    return 1
+  fi
+
+  local base="${1-main}"
+  pdflatex -synctex=1 "${base}.tex"
+  bibtex "$base"
+  pdflatex -synctex=1 "${base}.tex"
+  pdflatex -synctex=1 "${base}.tex"
+  pdflatex -synctex=1 "${base}.tex"
+}
+
 removeQuotes(){
   cat $1 | tr -d '"'
 }
