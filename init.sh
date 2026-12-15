@@ -14,6 +14,7 @@ ACTIVE_PROJECTS=( )
 LOCAL_ZSH_SCRIPTS=(\
   "$ZSH_SCRIPT_DIR/system.sh" \
   "$ZSH_SCRIPT_DIR/util.sh" \
+  "$ZSH_SCRIPT_DIR/zenfocus.sh" \
   "$ZSH_SCRIPT_DIR/backup-scripts.sh" \
   "$ZSH_SCRIPT_DIR/git.sh" \
   "$ZSH_SCRIPT_DIR/install-z3.sh" \
