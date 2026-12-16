@@ -1,3 +1,23 @@
+lh() {
+  setopt localoptions pipefail
+  local date_format='%Y-%m-%d %H:%M'
+  local -a time_style
+  if [[ $OSTYPE == darwin* ]]; then
+    time_style=(-D "$date_format")
+  else
+    time_style=(--time-style="+$date_format")
+  fi
+
+  command ls -lntq "${time_style[@]}" "$@" | awk '
+    /^total [0-9]+$/ { next }
+    {
+      # Drop permissions, link count, numeric IDs, and size or device numbers.
+      sub(/^[bcdlpswD?-][^[:space:]]*[[:blank:]]+([0-9]+[[:blank:]]+){3}([0-9]+,[[:blank:]]*)?([0-9]+|0x[[:xdigit:]]+)[[:blank:]]+/, "")
+      print
+    }
+  '
+}
+
 lq() {
   if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && { [ -z "$1" ] || [ "${1%.tex}" = "$1" ]; }; }; then
     printf 'Usage: lq [file.tex]\n' >&2
