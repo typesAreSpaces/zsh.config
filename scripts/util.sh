@@ -119,3 +119,20 @@ ollama_tunnel_stop() {
     ssh -nT -S "$sock" -o ClearAllForwardings=yes -o BatchMode=yes "$host" ollama-stop
     ssh -S "$sock" -O exit "$host"
 }
+
+timemail() {
+  local timing subject
+  local -i rc=0
+
+  {
+    timing=$( { time "$@" >&3 2>&4; } 2>&1 ) || rc=$?
+  } 3>&1 4>&2
+
+  subject="Done (exit $rc): $*"
+  local recipient=jabelcastellanosjoo@unm.edu
+  subject=${subject//$'\n'/ }
+  subject=${subject//$'\r'/ }
+  printf 'To: %s\nSubject: %s\n\n%s\n' "$recipient" "$subject" "$timing" |
+    msmtp -- "$recipient" || printf 'timemail: email submission failed (exit %d)\n' "$?" >&2
+  return "$rc"
+}
