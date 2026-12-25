@@ -120,6 +120,77 @@ ollama_tunnel_stop() {
     ssh -S "$sock" -O exit "$host"
 }
 
+llama_tunnel() {
+    _open_llama_tunnel start "$@"
+}
+
+llama_tunnel_stop() {
+    _open_llama_tunnel stop "$@"
+}
+
+_open_llama_tunnel() {
+    local action=$1 model=${2-qwen4} host=callisto port sock forward
+    case "$model" in
+        qwen4)   port=8080 ;;
+        inkling) port=8081 ;;
+        *)       port='' ;;
+    esac
+    if [[ -z $port || $# -gt 2 ]]; then
+        local command=llama_tunnel
+        [[ $action == stop ]] && command=llama_tunnel_stop
+        printf 'Usage: %s [qwen4|inkling]\n' "$command" >&2
+        return 2
+    fi
+
+    sock="$HOME/.ssh/cm-open-llama-$port-%C"
+    if [[ $action == stop ]]; then
+        ssh -S "$sock" -O exit "$host"
+        return $?
+    fi
+
+    forward="127.0.0.1:$port:127.0.0.1:$port"
+    if ! ssh -S "$sock" -O check "$host" >/dev/null 2>&1; then
+        ssh -fNM -S "$sock" -o ExitOnForwardFailure=yes -L "$forward" "$host" || return
+    fi
+
+    printf 'Llama tunnel for %s is open on 127.0.0.1:%s. Stop with llama_tunnel_stop %s.\n' "$model" "$port" "$model"
+}
+
+opencode-llama() {
+    local model=qwen4 port=8080 id=llamacpp/qwen4-35b-a3b
+    case ${1-} in
+        qwen4) shift ;;
+        inkling)
+            model=inkling
+            port=8081
+            id=llamacpp-inkling/inkling-2-mini
+            shift
+            ;;
+    esac
+
+    local sock="$HOME/.ssh/cm-open-llama-$port-%C"
+    if ! ssh -S "$sock" -O check callisto >/dev/null 2>&1; then
+        printf 'Run llama_tunnel %s first.\n' "$model" >&2
+        return 1
+    fi
+
+    local health="http://127.0.0.1:$port/health"
+    if ! curl -fs --max-time 2 "$health" >/dev/null; then
+        ssh -nT -S "$sock" -o BatchMode=yes -o ClearAllForwardings=yes callisto \
+            "~/.local/bin/llama-start $model" || return
+        local -i deadline=$((SECONDS + 120))
+        until curl -fs --max-time 2 "$health" >/dev/null; do
+            if (( SECONDS >= deadline )); then
+                printf '%s did not become ready. See ~/.llama-server.log on callisto.\n' "$model" >&2
+                return 1
+            fi
+            sleep 1 || return
+        done
+    fi
+
+    OPENCODE_CONFIG_CONTENT="{\"model\":\"$id\",\"small_model\":\"$id\"}" opencode "$@"
+}
+
 timemail() {
   local timing subject
   local -i rc=0
