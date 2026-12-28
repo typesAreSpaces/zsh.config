@@ -14,3 +14,6 @@ export PATH="$PNPM_HOME:$PATH"
 
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 eval "$(~/.local/scripts/sioyek-session.sh completion zsh)"
+
+# Local LLM stack (oMLX + pi + Qwen) on external drive
+[ -f /Volumes/Extreme/ai/env.sh ] && source /Volumes/Extreme/ai/env.sh
