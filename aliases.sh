@@ -41,6 +41,14 @@ alias adobe="open -a /Applications/Adobe\ Acrobat\ DC/Adobe\ Acrobat.app/Content
 alias skim="open -a /Applications/Skim.app/Contents/MacOS/Skim"
 alias sioyek='/Applications/sioyek.app/Contents/MacOS/sioyek'
 
+codex() {
+  if [[ ${1-} == --continue ]]; then
+    shift
+    set -- resume --last "$@"
+  fi
+  command codex "$@"
+}
+
 # Theme changer aliases
 alias bspwmGruvbox="changeTheme bspwm gruvbox"
 alias bspwmNord="changeTheme bspwm nord"
