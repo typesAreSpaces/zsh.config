@@ -90,8 +90,9 @@ to80() {
 # --- Local models on callisto -------------------------------------------------
 # One SSH connection to callisto carries every tunnel: you log in once, and
 # switching models only adds a port forward to that connection. Only one engine
-# (Ollama, llama.cpp or Basalt) holds callisto's GPU at a time; "llm up" stops
-# the others first.
+# (Basalt or Ollama) holds callisto's GPU at a time; "llm up" stops the others
+# first. Basalt runs one model at a time in the tmux session "basalt", whose
+# @model option names the running model.
 #
 #   llm up <profile>              open the connection, start the engine, forward its port
 #   llm use <profile> [args...]   llm up, then run opencode with that engine's model
@@ -100,12 +101,11 @@ to80() {
 #
 # Launch profiles select an inference engine and its model configuration.
 
-_LLM_PROFILES=(qwen4 inkling basalt ollama)
+_LLM_PROFILES=(qwen4 muse tools)
 typeset -gA _LLM_PROFILE_LABELS=(
-    qwen4   'llama.cpp · Qwen4'
-    inkling 'llama.cpp · Inkling 2 Mini'
-    basalt  'Basalt · Qwen4'
-    ollama  'Ollama · per-agent models'
+    qwen4 'Basalt · Qwen4 · everyday coding, quick questions'
+    muse  'Basalt · Muse Glimmer 1.5 · hard coding, math, reviews'
+    tools 'Ollama · gpt-oss 20B · /fixgrammar, /transcribe'
 )
 _LLM_HOST=callisto
 _LLM_SOCK="$HOME/.ssh/cm-llm-%C"
@@ -115,15 +115,14 @@ _LLM_SOCK="$HOME/.ssh/cm-llm-%C"
 _llm_engine() {
     session='' log=''
     case ${1-} in
-        qwen4)   port=8080  health=/health         session=llama  log=llama-server ;;
-        inkling) port=8081  health=/health session=llama  log=llama-server ;;
-        basalt)  port=8082  health=/health            session=basalt log=basalt-server ;;
-        # 11434 on the Mac belongs to the Mac's own Ollama.
-        ollama)  port=11434 health=/api/version ;;
+        qwen4) port=8082  health=/health      session=basalt log=basalt-server ;;
+        muse)  port=8083  health=/health      session=basalt log=basalt-server ;;
+        tools) port=11434 health=/api/version session=ollama log=ollama-serve ;;
         *) return 1 ;;
     esac
     lport=$port
-    [[ $1 == ollama ]] && lport=11435
+    # 11434 on the Mac belongs to the Mac's own Ollama.
+    [[ $1 == tools ]] && lport=11435
     return 0
 }
 
@@ -167,16 +166,16 @@ gpu_busy() {
   done
   return 1
 }
-# Stop every engine except $1 (or all of them when $1 is empty).
+# The Basalt model in the "basalt" tmux session (basalt-start records it in @model).
+basalt_model() { m=$(tmux show-options -qv -t basalt @model 2>/dev/null); echo "${m:-qwen4}"; }
+# Stop every engine except profile $1 (or all of them when $1 is empty).
 stop_others() {
   stopped=
-  if tmux has-session -t llama 2>/dev/null; then
-    keep=
-    case $1 in qwen4) listening 8080 && keep=1 ;; inkling) listening 8081 && keep=1 ;; esac
-    [ -z "$keep" ] && { llama-stop; stopped=1; }
+  # qwen4 and muse share the basalt session, so switching models restarts it.
+  if tmux has-session -t =basalt 2>/dev/null && [ "$1" != "$(basalt_model)" ]; then
+    basalt-stop; stopped=1
   fi
-  if [ "$1" != basalt ] && tmux has-session -t basalt 2>/dev/null; then basalt-stop; stopped=1; fi
-  if [ "$1" != ollama ] && ollama_up; then ollama-stop; stopped=1; fi
+  if [ "$1" != tools ] && ollama_up; then ollama-stop || exit 1; stopped=1; fi
   # Give the GPU memory back before the next engine loads.
   if [ -n "$stopped" ]; then
     for _ in $(seq 30); do gpu_busy || break; sleep 1; done
@@ -186,19 +185,19 @@ case $action in
   start)
     stop_others "$want"
     case $want in
-      qwen4|inkling) llama-start "$want" ;;
-      basalt) basalt-start ;;
-      ollama) ollama-start ;;
+      qwen4|muse) basalt-start "$want" ;;
+      tools) ollama-start ;;
     esac ;;
   down) stop_others '' ;;
-  alive) tmux has-session -t "$want" 2>/dev/null ;;
+  alive) tmux has-session -t "=$want" 2>/dev/null ;;
   status)
-    for s in llama basalt; do tmux has-session -t $s 2>/dev/null && echo "  tmux session: $s"; done
+    tmux has-session -t =basalt 2>/dev/null && echo "  tmux session: basalt ($(basalt_model))"
+    tmux has-session -t =ollama 2>/dev/null && echo "  tmux session: ollama"
     if ollama_up; then
       echo "  ollama: serving"
       ollama ps 2>/dev/null | tail -n +2 | sed 's/^/    /'
     fi
-    for p in 8080 8081 8082 11434; do listening $p && echo "  listening on $p"; done
+    for p in 8082 8083 11434; do listening $p && echo "  listening on $p"; done
     command -v nvidia-smi >/dev/null &&
       nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv,noheader | sed 's/^/  GPU: /'
     ;;
@@ -209,7 +208,7 @@ EOF
 _llm_up() {
     local engine=${1-} port lport health session log
     if ! _llm_engine "$engine"; then
-        printf 'Usage: llm up qwen4|inkling|basalt|ollama\n' >&2
+        printf 'Usage: llm up %s\n' "${(j:|:)_LLM_PROFILES}" >&2
         return 2
     fi
     _llm_connect || return
@@ -301,7 +300,7 @@ _llm_opencode() {
 _llm_use() {
     local engine=${1-} port lport health session log config
     if ! _llm_engine "$engine"; then
-        printf 'Usage: llm use qwen4|inkling|basalt|ollama [opencode arguments...]\n' >&2
+        printf 'Usage: llm use %s [opencode arguments...]\n' "${(j:|:)_LLM_PROFILES}" >&2
         return 2
     fi
     shift
@@ -316,7 +315,7 @@ _llm_use() {
     config=$profile[3]
     local -x FIXGRAMMAR_MODEL=${FIXGRAMMAR_MODEL:-$profile[2]}
     local -x FIXGRAMMAR_BASE_URL=$profile[1]
-    if [[ $engine == ollama ]]; then
+    if [[ $engine == tools ]]; then
         FIXGRAMMAR_BASE_URL=''
         local -x OLLAMA_HOST=${profile[1]%/v1}
     fi
@@ -396,13 +395,13 @@ llm() {
 }
 
 # Older names, kept so existing habits still work.
-ollama_tunnel()      { llm up ollama; }
+ollama_tunnel()      { llm up tools; }
 ollama_tunnel_stop() { llm down; }
 llama_tunnel()       { llm up "${1-qwen4}"; }
 llama_tunnel_stop()  { llm down; }
 opencode-llama() {
     local engine=qwen4
-    case ${1-} in qwen4|inkling|basalt) engine=$1; shift ;; esac
+    case ${1-} in qwen4|muse|tools) engine=$1; shift ;; esac
     llm use "$engine" "$@"
 }
 
