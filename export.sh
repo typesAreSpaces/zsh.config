@@ -1,15 +1,15 @@
 #zmodload zsh/zprof
 # ZSHRC config
-export TERM=tmux-256color
+export HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-/opt/homebrew}"
 export MACOSX_DEPLOYMENT_TARGET=27.0
 
-export EDITOR="$(/opt/homebrew/bin/brew --prefix)/bin/nvim"
+export EDITOR="$HOMEBREW_PREFIX/bin/nvim"
 export XDG_CONFIG_HOME="$HOME/.config"
 export GPG_TTY="$TTY"
 export PNPM_HOME="$HOME/.local/share/pnpm"
 export HISTIGNORE='*sudo -S*'
 export ZSH="$HOME/.oh-my-zsh"
-export ZSH_PLUGINS="$(/opt/homebrew/bin/brew --prefix)/Cellar"
+export ZSH_PLUGINS="$HOMEBREW_PREFIX/Cellar"
 export ZSH_CUSTOM_PLUGINS="$ZSH/custom/plugins"
 export DISABLE_AUTO_UPDATE=true
 export GTK_PATH='/usr/lib/gtk-2.0'
@@ -57,5 +57,5 @@ export PATH="$ZSH_CUSTOM_PLUGINS/forgit/bin:$PATH"
 export PATH="$TMUX_DIR/scripts:$PATH"
 export PATH="$HOME/.ghcup/bin:$PATH"
 export PATH="$HOME/.config/emacs/bin:$PATH"
-export PATH="$(/opt/homebrew/bin/brew --prefix)/opt/ruby/bin:$PATH"
+export PATH="$HOMEBREW_PREFIX/opt/ruby/bin:$PATH"
 #export PATH="$HOME/.rbenv/versions/2.7.8/bin:$PATH"
