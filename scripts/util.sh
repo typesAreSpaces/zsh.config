@@ -293,6 +293,14 @@ _llm_opencode() {
             esac ;;
         auth|mcp|plugin|session|stats|service|upgrade|update|serve|acp|api|reload|machine|pair|uninstall)
             cmd=(opencode) ;;
+        *)
+            # Opening the TUI: offer --auto unless it was already given.
+            if [[ -t 0 ]] && (( ! ${@[(Ie)--auto]} )); then
+                if read -q '?Run OpenCode with --auto (auto-approve permissions)? [y/N] '; then
+                    cmd+=(--auto)
+                fi
+                print
+            fi ;;
     esac
     OPENCODE_CONFIG_CONTENT=$config "${cmd[@]}" "$@"
 }
